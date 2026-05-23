@@ -3,7 +3,7 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import chatRouter from './routes/chat.js'
 
-dotenv.config()
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
 const app = express()
 const PORT = process.env.PORT || 5000

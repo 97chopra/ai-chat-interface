@@ -1,14 +1,14 @@
 import express from 'express'
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import Groq from 'groq-sdk'
 
 const router = express.Router()
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
 // Available models
 export const MODELS = {
-  'gemini-1.5-flash': 'Gemini 1.5 Flash (Fast)',
-  'gemini-1.5-pro': 'Gemini 1.5 Pro (Powerful)',
-  'gemini-2.0-flash': 'Gemini 2.0 Flash (Latest)',
+  'llama3-8b-8192': 'Llama 3 8B ⚡ Fast',
+  'llama3-70b-8192': 'Llama 3 70B 🧠 Powerful',
+  'mixtral-8x7b-32768': 'Mixtral 8x7B 🚀 Latest',
 }
 
 // GET available models
@@ -18,7 +18,7 @@ router.get('/models', (req, res) => {
 
 // POST streaming chat
 router.post('/stream', async (req, res) => {
-  const { messages, model = 'gemini-1.5-flash' } = req.body
+  const { messages, model = 'llama-3.3-70b-versatile' } = req.body
 
   if (!messages || messages.length === 0) {
     return res.status(400).json({ error: 'Messages are required' })
@@ -30,21 +30,17 @@ router.post('/stream', async (req, res) => {
   res.setHeader('Connection', 'keep-alive')
 
   try {
-    const geminiModel = genAI.getGenerativeModel({ model })
+    const stream = await groq.chat.completions.create({
+      messages: messages.map(msg => ({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: msg.content
+      })),
+      model,
+      stream: true,
+    })
 
-    // Convert messages to Gemini format
-    const history = messages.slice(0, -1).map(msg => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }))
-
-    const lastMessage = messages[messages.length - 1].content
-
-    const chat = geminiModel.startChat({ history })
-    const result = await chat.sendMessageStream(lastMessage)
-
-    for await (const chunk of result.stream) {
-      const text = chunk.text()
+    for await (const chunk of stream) {
+      const text = chunk.choices[0]?.delta?.content || ''
       if (text) {
         res.write(`data: ${JSON.stringify({ text })}\n\n`)
       }
@@ -54,7 +50,7 @@ router.post('/stream', async (req, res) => {
     res.end()
 
   } catch (error) {
-    console.error('Gemini API error:', error)
+    console.error('Groq API error:', error)
     res.write(`data: ${JSON.stringify({ error: error.message })}\n\n`)
     res.end()
   }
